@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Pluto NOAA Weather Radio</title>
+  <link rel="stylesheet" href="/app.css?v=0.3">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <button id="menuBtn" class="icon-button" type="button" aria-label="Open menu">☰</button>
+      <div class="title-block">
+        <strong>NOAA Weather Radio</strong>
+        <span id="dashboardSummary">Loading radio state...</span>
+      </div>
+      <span id="connectionStatus" class="pill warn">Connecting</span>
+    </header>
+
+    <aside id="drawer" class="drawer" aria-hidden="true">
+      <div class="drawer-head">
+        <strong>Menu</strong>
+        <button id="closeDrawerBtn" class="icon-button" type="button" aria-label="Close menu">×</button>
+      </div>
+      <button class="nav-item active" data-screen="dashboardScreen" type="button">Dashboard</button>
+      <button class="nav-item" data-screen="captionsScreen" type="button">Captions (stretch)</button>
+      <button class="nav-item" data-screen="logsScreen" type="button">Logs / Details</button>
+      <div class="drawer-foot"><span id="lastUpdated">Last update: -</span></div>
+    </aside>
+    <div id="drawerBackdrop" class="drawer-backdrop"></div>
+
+    <main class="screen-frame">
+      <section id="dashboardScreen" class="screen active" aria-label="dashboard">
+        <div class="control-strip">
+          <button id="scanBtn" type="button" class="big-action start">Scan &amp; Play Strongest</button>
+          <button id="stopBtn" type="button" class="big-action stop">Stop</button>
+        </div>
+
+        <audio id="audioPlayer" class="audio-player" preload="none"></audio>
+
+        <section class="activity-card">
+          <div class="activity-topline">
+            <div>
+              <span class="label">Now Playing</span>
+              <strong id="nowPlayingLabel">Nothing tuned</strong>
+            </div>
+            <span id="stateBadge" class="pill">-</span>
+          </div>
+          <div class="talkgroup-number" id="nowPlayingFreq">-</div>
+
+          <div class="audio-bar">
+            <button id="playPauseBtn" type="button" class="icon-button small" aria-label="Play/Pause" disabled>&#9658;</button>
+            <label class="volume-control">
+              <span class="label">Vol</span>
+              <input id="volumeInput" type="range" min="0" max="1" step="0.01" value="1">
+            </label>
+          </div>
+
+          <div class="activity-grid">
+            <div><span>Profile</span><strong id="activeProfile">-</strong></div>
+            <div><span>Signal</span><strong id="activeSignal">-</strong></div>
+            <div><span>Squelch</span><strong id="activeSquelch">-</strong></div>
+            <div><span>Audio</span><strong id="audioState">Idle</strong></div>
+          </div>
+        </section>
+
+        <details class="rr-panel" data-section="manual">
+          <summary>Manual Channel Select <span id="simBadge" class="pill warn">Live RF</span></summary>
+          <p class="hint">Pick a NOAA weather channel directly instead of scanning.</p>
+          <div class="wizard-grid">
+            <label>NOAA Channel
+              <select id="channelSelect"></select>
+            </label>
+            <label><span class="control-label">Squelch <output id="squelchValue">-58 dBFS</output></span>
+              <input id="squelchInput" type="range" value="-58" step="1" min="-100" max="0"
+                     title="Browser-local squelch. Lower (more negative) opens more easily; higher requires a stronger signal.">
+              <span class="label">Immediate browser mute threshold; does not restart radio.</span>
+            </label>
+            <label><span class="control-label">RX Gain <output id="gainValue">60 dB</output></span>
+              <input id="gainInput" type="range" value="60" step="1" min="0" max="73"
+                     title="Manual RF gain applied to the AD9361 receiver. The NOAA_NFM profile's own default (40 dB) tends to be too quiet to hear - 60 dB is a validated starting point. Raise if audio is still too quiet, lower if it sounds clipped/distorted.">
+              <span class="label">Applied live through firmware audio retune.</span>
+            </label>
+            <label class="check"><input id="simulateToggle" type="checkbox"> Simulate (no RF hardware)</label>
+          </div>
+          <div class="wizard-actions compact-actions">
+            <button id="tuneBtn" type="button" class="primary">Tune &amp; Play Selected</button>
+          </div>
+        </details>
+
+        <section class="stats-grid" aria-label="scan results" id="scanResultsGrid"></section>
+      </section>
+
+      <section id="captionsScreen" class="screen" aria-label="captions">
+        <div class="screen-title">
+          <h1>Closed Captions (stretch goal)</h1>
+          <p>Experimental speech-to-text scaffold. Browsers cannot run built-in speech recognition
+             against a remote audio stream directly — this panel captures the tuned audio and shows
+             where a real-time STT backend (e.g. a Whisper server) should be wired in. Nothing is
+             transcribed yet.</p>
+        </div>
+        <div class="wizard-actions compact-actions">
+          <button id="captionsToggleBtn" type="button">Enable Caption Capture</button>
+        </div>
+        <details open>
+          <summary>Caption Output</summary>
+          <pre id="captionOutput">Captions disabled.</pre>
+        </details>
+      </section>
+
+      <section id="logsScreen" class="screen" aria-label="logs">
+        <div class="screen-title"><h1>Logs / Details</h1><p>Raw API responses for troubleshooting.</p></div>
+        <div class="details-grid">
+          <article><span>API Mode</span><strong id="apiMode">-</strong></article>
+          <article><span>Uptime</span><strong id="uptimeSeconds">-</strong></article>
+          <article><span>Radio Present</span><strong id="radioPresent">-</strong></article>
+          <article><span>Last Error</span><strong id="lastError">-</strong></article>
+        </div>
+        <details open><summary>Last Scan Results</summary><pre id="scanLog">No scan run yet.</pre></details>
+        <details><summary>Last API Response</summary><pre id="apiLog">-</pre></details>
+      </section>
+    </main>
+  </div>
+  <script src="/app.js?v=0.3"></script>
+</body>
+</html>

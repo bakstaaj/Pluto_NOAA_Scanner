@@ -1,0 +1,22 @@
+# Local credentials and environment overrides
+.env
+.pluto.env
+deploy.env
+
+# Captured/generated radio data
+*.wav
+*.pcm
+*.iq
+*.raw
+
+# Python and test caches
+__pycache__/
+*.py[cod]
+
+# Build/editor/OS output
+build/
+dist/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

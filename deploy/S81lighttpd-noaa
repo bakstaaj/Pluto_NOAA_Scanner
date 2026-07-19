@@ -1,0 +1,44 @@
+#!/bin/sh
+# /etc/init.d/S81lighttpd-noaa
+#
+# Starts/stops the dedicated lighttpd instance that serves the NOAA Weather
+# Radio app on port 8060. This is a second, independent lighttpd process -
+# it does not replace or reconfigure the firmware's BusyBox httpd on :80.
+#
+# Adjust DAEMON below if `which lighttpd` reports a different path.
+
+DAEMON=/usr/sbin/lighttpd
+CONF=/etc/lighttpd-noaa.conf
+PIDFILE=/var/run/lighttpd-noaa.pid
+NAME=lighttpd-noaa
+
+[ -x "$DAEMON" ] || { echo "$DAEMON not found - is lighttpd installed?"; exit 1; }
+
+start() {
+  echo "Starting $NAME"
+  start-stop-daemon -S -q -p "$PIDFILE" -x "$DAEMON" -- -f "$CONF"
+}
+
+stop() {
+  echo "Stopping $NAME"
+  start-stop-daemon -K -q -p "$PIDFILE"
+}
+
+case "$1" in
+  start)
+    start
+    ;;
+  stop)
+    stop
+    ;;
+  restart)
+    stop
+    sleep 1
+    start
+    ;;
+  *)
+    echo "Usage: $0 {start|stop|restart}"
+    exit 1
+    ;;
+esac
+exit 0
