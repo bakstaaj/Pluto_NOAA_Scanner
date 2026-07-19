@@ -1,5 +1,5 @@
 #!/bin/sh
-# /etc/init.d/S81lighttpd-noaa
+# /mnt/jffs2/pluto-noaa-scanner/bin/S81lighttpd-noaa
 #
 # Starts/stops the dedicated lighttpd instance that serves the NOAA Weather
 # Radio app on port 8060. This is a second, independent lighttpd process -
@@ -8,20 +8,44 @@
 # Adjust DAEMON below if `which lighttpd` reports a different path.
 
 DAEMON=/usr/sbin/lighttpd
-CONF=/etc/lighttpd-noaa.conf
-PIDFILE=/var/run/lighttpd-noaa.pid
+APP_ROOT=/mnt/jffs2/pluto-noaa-scanner
+RUNTIME_DIR=/tmp/pluto-noaa-scanner
+CONF=$APP_ROOT/etc/lighttpd-noaa.conf
+PIDFILE=$RUNTIME_DIR/lighttpd.pid
 NAME=lighttpd-noaa
 
 [ -x "$DAEMON" ] || { echo "$DAEMON not found - is lighttpd installed?"; exit 1; }
 
 start() {
+  mkdir -p "$RUNTIME_DIR/uploads"
+  if [ -s "$PIDFILE" ]; then
+    pid=$(cat "$PIDFILE" 2>/dev/null || true)
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+      echo "$NAME already running (pid $pid)"
+      return 0
+    fi
+    rm -f "$PIDFILE"
+  fi
   echo "Starting $NAME"
   start-stop-daemon -S -q -p "$PIDFILE" -x "$DAEMON" -- -f "$CONF"
 }
 
 stop() {
   echo "Stopping $NAME"
-  start-stop-daemon -K -q -p "$PIDFILE"
+  start-stop-daemon -K -q -p "$PIDFILE" 2>/dev/null || true
+  rm -f "$PIDFILE"
+}
+
+status() {
+  if [ -s "$PIDFILE" ]; then
+    pid=$(cat "$PIDFILE" 2>/dev/null || true)
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+      echo "$NAME running (pid $pid)"
+      return 0
+    fi
+  fi
+  echo "$NAME stopped"
+  return 1
 }
 
 case "$1" in
@@ -36,8 +60,11 @@ case "$1" in
     sleep 1
     start
     ;;
+  status)
+    status
+    ;;
   *)
-    echo "Usage: $0 {start|stop|restart}"
+    echo "Usage: $0 {start|stop|restart|status}"
     exit 1
     ;;
 esac

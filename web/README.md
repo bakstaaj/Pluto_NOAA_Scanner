@@ -263,8 +263,9 @@ call goes - it's currently a no-op.
 `deploy/deploy.sh` does everything below in one shot: checks the Pluto is
 reachable, checks port 8060 is free, checks lighttpd is installed, checks
 something is listening on 127.0.0.1:8081 (the API backend), uploads the app
-+ config + init script to a dedicated `/www-noaa` docroot (never touching
-`/www` or port 80), validates the lighttpd config, (re)starts the service,
++ config + startup script under persistent `/mnt/jffs2/pluto-noaa-scanner`
+(never touching `/www` or port 80), validates the lighttpd config, installs an
+idempotent autorun block, (re)starts the service,
 and confirms both the static app and the `/system` proxy respond on :8060.
 
 ```sh
@@ -292,87 +293,29 @@ To pull it back off the device:
 ./undeploy.sh --stop-only   # just stop it, leave files in place
 ```
 
-Both scripts only ever touch `/www-noaa`, `/etc/lighttpd-noaa.conf`, and
-`/etc/init.d/S81lighttpd-noaa`, and lighttpd only ever binds `:8060` - the
-firmware's own `/www` and its port-80 lighttpd are never modified, read
-from, or proxied through. The only other port involved is the loopback call
-to `127.0.0.1:8081` for the API backend, made by lighttpd on the device
-itself.
+Code and configuration live under `/mnt/jffs2/pluto-noaa-scanner`; volatile
+PID/log/upload files live under `/tmp/pluto-noaa-scanner`. If `/media` is
+mounted, deployment also writes a read-only recovery bundle beneath
+`/media/pluto-noaa-scanner/install/current`, but runtime does not depend on it.
+Lighttpd only binds `:8060`; the firmware's `/www` and port-80 service remain
+untouched. See [`../docs/persistent-deployment.md`](../docs/persistent-deployment.md)
+for recovery and boot details.
 
-### Manual (if you'd rather run each step yourself, or `deploy.sh` doesn't fit
-your shell)
+### Manual recovery
 
-The Pluto's SSH server needs the older SCP protocol, so use `-O`. Password is
-`analog` throughout.
-
-**1. Confirm 8060 is actually free** (don't just take it on faith), and that
-the resident API backend is up:
+Use the SD recovery bundle rather than copying individual files into volatile
+firmware directories:
 
 ```sh
-ssh root@192.168.2.1 "netstat -tln 2>/dev/null | grep -E ':(8060|80|8081) '"
+ssh root@192.168.2.1 \
+  'sh /media/pluto-noaa-scanner/install/current/install-pluto-noaa.sh \
+  /media/pluto-noaa-scanner/install/current'
 ```
 
-You should see something on `:80` (firmware lighttpd) and `:8081` (resident
-API) and nothing on `:8060`.
-
-**2. Confirm lighttpd is installed:**
-
-```sh
-ssh root@192.168.2.1 "which lighttpd && lighttpd -v"
-```
-
-If it's missing, it needs to be added to the firmware image/rootfs before
-this will work - lighttpd isn't something we can drop in via scp alone.
-
-Note: `deploy/lighttpd-noaa.conf`'s proxy block deliberately avoids
-`$HTTP["url"] =~ "regex"` conditionals. The on-device lighttpd build has no
-PCRE support, and that syntax fails config parsing entirely on this device
-("as you compiled without pcre support"). It uses plain array-key prefix
-matching instead (keys ending in `/`), which needs no PCRE.
-
-**3. Create a dedicated docroot (does not touch `/www`) and upload the app:**
-
-```sh
-ssh root@192.168.2.1 "mkdir -p /www-noaa"
-scp -O web/index.html web/app.css web/app.js root@192.168.2.1:/www-noaa/
-```
-
-**4. Upload the lighttpd config and init script:**
-
-```sh
-scp -O deploy/lighttpd-noaa.conf root@192.168.2.1:/etc/lighttpd-noaa.conf
-scp -O deploy/S81lighttpd-noaa root@192.168.2.1:/etc/init.d/S81lighttpd-noaa
-ssh root@192.168.2.1 "chmod +x /etc/init.d/S81lighttpd-noaa"
-```
-
-(`/etc/init.d/S##name` is a common Buildroot/BusyBox-init convention. If this
-firmware uses a different init system, run lighttpd manually instead - see
-below - and adapt the script later.)
-
-**5. Sanity-check the config, then start it:**
-
-```sh
-ssh root@192.168.2.1 "lighttpd -tt -f /etc/lighttpd-noaa.conf"
-ssh root@192.168.2.1 "/etc/init.d/S81lighttpd-noaa start"
-```
-
-Or run it in the foreground first to watch for errors before trusting the
-init script:
-
-```sh
-ssh root@192.168.2.1 "lighttpd -D -f /etc/lighttpd-noaa.conf"
-```
-
-**6. Open the app:**
-
-```
-http://192.168.2.1:8060/
-```
-
-Watch the Logs screen / browser devtools network tab on first load - if
-`GET /system/health` fails, check the proxy block in the config (version
-mismatch is the most likely cause) and confirm the API backend is actually
-listening on `127.0.0.1:8081` on the device.
+The installer validates the rendered lighttpd configuration, restores the
+JFFS2 canonical copy, refreshes the managed autorun block, and starts the
+service. Open `http://192.168.2.1:8060/` afterward. If `/system/health` fails,
+confirm the resident API is listening on `127.0.0.1:8081`.
 
 ## Notes / next steps
 

@@ -1,20 +1,18 @@
 #!/usr/bin/env bash
-# Stop and remove the NOAA Weather Radio lighttpd instance from the Pluto.
-# Only touches what deploy.sh installed (/www-noaa, /etc/lighttpd-noaa.conf,
-# /etc/init.d/S81lighttpd-noaa) - never touches the firmware's own :80
-# BusyBox httpd or /www.
-#
-# Usage:
-#   ./deploy/undeploy.sh              # stop service + remove files
-#   ./deploy/undeploy.sh --stop-only   # stop service, leave files in place
+# Stop and remove only the persistent NOAA Scanner installation.
 
 set -euo pipefail
 
 PLUTO_HOST="${PLUTO_HOST:-192.168.2.1}"
 PLUTO_USER="${PLUTO_USER:-root}"
-REMOTE_DOCROOT="/www-noaa"
-REMOTE_CONF="/etc/lighttpd-noaa.conf"
-REMOTE_INIT="/etc/init.d/S81lighttpd-noaa"
+APP_ROOT="/mnt/jffs2/pluto-noaa-scanner"
+RUNTIME_DIR="/tmp/pluto-noaa-scanner"
+MEDIA_ROOT="/media/pluto-noaa-scanner"
+AUTORUN="/mnt/jffs2/autorun.sh"
+START_SCRIPT="$APP_ROOT/bin/S81lighttpd-noaa"
+LEGACY_DOCROOT="/www-noaa"
+LEGACY_CONF="/etc/lighttpd-noaa.conf"
+LEGACY_INIT="/etc/init.d/S81lighttpd-noaa"
 
 STOP_ONLY=0
 for arg in "$@"; do
@@ -32,18 +30,19 @@ ssh_cmd() {
   fi
 }
 
-echo "== NOAA Radio undeploy -> $PLUTO_USER@$PLUTO_HOST =="
-
-echo "-- Stopping lighttpd-noaa (if running)"
-ssh_cmd "[ -x $REMOTE_INIT ] && $REMOTE_INIT stop || echo 'init script not present, skipping'"
+echo "== NOAA Scanner undeploy -> $PLUTO_USER@$PLUTO_HOST =="
+echo "-- Stopping NOAA Scanner (if running)"
+ssh_cmd "[ -x $START_SCRIPT ] && $START_SCRIPT stop 2>/dev/null; [ -x $LEGACY_INIT ] && $LEGACY_INIT stop 2>/dev/null; true"
 
 if [ "$STOP_ONLY" -eq 1 ]; then
-  echo "-- --stop-only given, leaving files in place."
+  echo "-- --stop-only given, leaving persistent files and autorun in place."
   exit 0
 fi
 
-echo "-- Removing installed files (leaves /www and port 80 untouched)"
-ssh_cmd "rm -rf $REMOTE_DOCROOT $REMOTE_CONF $REMOTE_INIT"
-ssh_cmd "rm -f /var/run/lighttpd-noaa.pid /var/log/lighttpd-noaa-error.log /var/log/lighttpd-noaa-breakage.log"
+echo "-- Removing this app's autorun block"
+ssh_cmd "if [ -f $AUTORUN ]; then sed '/^# BEGIN pluto-noaa-scanner (managed)$/,/^# END pluto-noaa-scanner (managed)$/d' $AUTORUN > /tmp/pluto-noaa-autorun-remove; cp /tmp/pluto-noaa-autorun-remove $AUTORUN; rm -f /tmp/pluto-noaa-autorun-remove; chmod 0755 $AUTORUN; fi"
 
-echo "-- Done. Firmware's :80 BusyBox httpd was never touched."
+echo "-- Removing exact app-owned paths"
+ssh_cmd "rm -rf $APP_ROOT $RUNTIME_DIR; if grep -q ' /media ' /proc/mounts; then rm -rf $MEDIA_ROOT; fi; rm -rf $LEGACY_DOCROOT; rm -f $LEGACY_CONF $LEGACY_INIT /var/run/lighttpd-noaa.pid /var/log/lighttpd-noaa-error.log /var/log/lighttpd-noaa-breakage.log"
+
+echo "-- Done. Firmware /www, port 80, and unrelated autorun content were untouched."

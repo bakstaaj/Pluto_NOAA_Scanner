@@ -24,6 +24,8 @@ class ProjectStructureTests(unittest.TestCase):
         cls.deploy = read("deploy/deploy.sh")
         cls.undeploy = read("deploy/undeploy.sh")
         cls.lighttpd = read("deploy/lighttpd-noaa.conf")
+        cls.start_script = read("deploy/S81lighttpd-noaa")
+        cls.installer = read("deploy/install-pluto-noaa.sh")
 
     def test_required_project_files_exist(self) -> None:
         for relative_path in (
@@ -36,6 +38,7 @@ class ProjectStructureTests(unittest.TestCase):
             "deploy/undeploy.sh",
             "deploy/lighttpd-noaa.conf",
             "deploy/S81lighttpd-noaa",
+            "deploy/install-pluto-noaa.sh",
         ):
             self.assertTrue((ROOT / relative_path).is_file(), relative_path)
 
@@ -144,19 +147,27 @@ class ProjectStructureTests(unittest.TestCase):
             self.assertNotIn(marker, combined_ui)
 
     def test_deployment_is_isolated_and_proxy_routes_are_explicit(self) -> None:
-        for token in (
-            'REMOTE_DOCROOT="/www-noaa"',
-            'REMOTE_CONF="/etc/lighttpd-noaa.conf"',
-            'REMOTE_INIT="/etc/init.d/S81lighttpd-noaa"',
-        ):
-            self.assertIn(token, self.deploy)
-            self.assertIn(token, self.undeploy)
-        self.assertIn("server.port           = 8060", self.lighttpd)
+        self.assertIn('REMOTE_APP_ROOT="/mnt/jffs2/pluto-noaa-scanner"', self.deploy)
+        self.assertIn('APP_ROOT="/mnt/jffs2/pluto-noaa-scanner"', self.undeploy)
+        self.assertIn('server.port           = @PORT@', self.lighttpd)
+        self.assertIn('/mnt/jffs2/pluto-noaa-scanner/www', self.lighttpd)
+        self.assertIn('/tmp/pluto-noaa-scanner/lighttpd.pid', self.lighttpd)
         self.assertIn('"/system/"', self.lighttpd)
         self.assertIn('"/radio/"', self.lighttpd)
         self.assertIn('"127.0.0.1"', self.lighttpd)
         self.assertIn('"port" => 8081', self.lighttpd)
         self.assertNotIn('server.port           = 80\n', self.lighttpd)
+
+    def test_persistent_install_uses_each_storage_class_intentionally(self) -> None:
+        self.assertIn("APP_ROOT=/mnt/jffs2/pluto-noaa-scanner", self.installer)
+        self.assertIn("AUTORUN=/mnt/jffs2/autorun.sh", self.installer)
+        self.assertIn("RUNTIME_DIR=/tmp/pluto-noaa-scanner", self.start_script)
+        self.assertIn("MEDIA_INSTALL=/media/pluto-noaa-scanner/install/current", self.installer)
+        self.assertIn("# BEGIN pluto-noaa-scanner (managed)", self.installer)
+        self.assertIn("# END pluto-noaa-scanner (managed)", self.installer)
+        self.assertIn('sed "/^$BEGIN_MARKER$/,/^$END_MARKER$/d"', self.installer)
+        self.assertNotIn("/media/", self.lighttpd)
+        self.assertNotIn("/media/", self.start_script)
 
     def test_check_only_preflight_is_non_mutating_and_checks_api_health(self) -> None:
         guarded_stop = re.search(

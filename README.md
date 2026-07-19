@@ -59,9 +59,17 @@ Then deploy the static UI and its isolated lighttpd service:
 ./deploy/deploy.sh
 ```
 
-Open `http://192.168.2.1:8060/`. Deployment owns only `/www-noaa`,
-`/etc/lighttpd-noaa.conf`, `/etc/init.d/S81lighttpd-noaa`, and its dedicated
-PID/log files. It does not replace the firmware dashboard on port 80.
+Open `http://192.168.2.1:8060/`. Code and configuration persist under
+`/mnt/jffs2/pluto-noaa-scanner`; PID, logs, and uploads are recreated under
+`/tmp/pluto-noaa-scanner` after every boot. When an SD card is mounted, the
+installer also keeps a read-only recovery bundle under
+`/media/pluto-noaa-scanner/install/current`. Runtime never depends on the SD
+card. The firmware dashboard on port 80 is untouched.
+
+The installer adds one marked, idempotent block to `/mnt/jffs2/autorun.sh`,
+which the firmware's `S98autostart` hook runs at boot. See
+[`docs/persistent-deployment.md`](docs/persistent-deployment.md) for storage,
+recovery, and troubleshooting details.
 
 Remove only this application with:
 

@@ -1,5 +1,10 @@
 # How to build a safe SSH-based deploy script for an embedded Linux device
 
+> The NOAA Scanner's current Pluto-specific storage and boot design is
+> documented in [`persistent-deployment.md`](persistent-deployment.md). The
+> examples below remain a general design guide; current code uses JFFS2 plus
+> the firmware's persistent autorun hook instead of volatile rootfs paths.
+
 This documents the pattern used in `deploy/deploy.sh`, `deploy/undeploy.sh`, and
 `deploy/setup-pluto-auth.sh` in this project, generalized so it can be
 reused for other embedded/SBC/router-style targets (anything reachable over
@@ -30,12 +35,11 @@ The design below addresses each of these directly.
 
 Before writing anything, explicitly name:
 
-- A dedicated install location for your files (here: `/www-noaa`, not the
-  firmware's own `/www`).
+- A dedicated persistent install location for your files (here:
+  `/mnt/jffs2/pluto-noaa-scanner`, not the firmware's own `/www`).
 - A dedicated port for your service (here: `8060`, never `80`).
-- A dedicated config file and init script name, prefixed/suffixed so they
-  can never collide with firmware-owned ones (here:
-  `/etc/lighttpd-noaa.conf`, `/etc/init.d/S81lighttpd-noaa`).
+- Dedicated config and startup paths below that app-owned tree, plus a
+  dedicated volatile runtime tree under `/tmp/pluto-noaa-scanner`.
 
 Write this decision down as a comment at the top of the deploy script
 itself - every pre-flight check and cleanup step below exists to enforce
@@ -247,10 +251,9 @@ case "$1" in
 esac
 ```
 
-Name it with a number prefix (`S81...`) matching your target's init
-convention if you want it to run automatically at boot alongside
-everything else - but a deploy script can install and control it purely
-by path without ever needing it to be boot-enabled.
+The NOAA app keeps the familiar `S81...` name but starts it from one marked
+block in `/mnt/jffs2/autorun.sh`; the firmware's `S98autostart` invokes that
+persistent hook after mounting JFFS2.
 
 ## 6. Write the undeploy script as the exact mirror image
 
@@ -259,8 +262,8 @@ remove it - nothing more:
 
 ```bash
 ssh_cmd "[ -x $REMOTE_INIT ] && $REMOTE_INIT stop || true"
-ssh_cmd "rm -rf $REMOTE_DOCROOT $REMOTE_CONF $REMOTE_INIT"
-ssh_cmd "rm -f /var/run/yourapp.pid /var/log/yourapp-*.log"
+ssh_cmd "remove only the app's marked autorun block"
+ssh_cmd "rm -rf /mnt/jffs2/yourapp /tmp/yourapp /media/yourapp"
 ```
 
 Support a `--stop-only` flag for "stop it but leave the files in place for
